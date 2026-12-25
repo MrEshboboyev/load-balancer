@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+    <File Path="dashboard.png" />
+    <File Path="README.md" />
+    <File Path="sample-trace.jsonl" />
+    <File Path="start.cmd" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Relay/Relay.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Relay.Tests/Relay.Tests.csproj" />
+  </Folder>
+</Solution>
