@@ -112,10 +112,12 @@ namespace Relay
             });
             server.MapPost("/api/traffic/start", () => traffic.Update(c => c with { Running = true }));
             server.MapPost("/api/traffic/stop", () => traffic.Update(c => c with { Running = false }));
-            server.MapPost("/api/traffic/burst", async (int? count, CancellationToken token) =>
+            server.MapPost("/api/traffic/burst", async (int? count, int? delayMs, bool? failOnce, string? batchId, CancellationToken token) =>
             {
-                if (count is < 1 or > 100) return Results.BadRequest();
-                await traffic.Burst(count ?? 10, token);
+                if (count is < 1 or > 100 || delayMs is < 0 or > 5000 ||
+                    batchId != null && (batchId.Length != 8 || !batchId.All(char.IsAsciiHexDigit)))
+                    return Results.BadRequest();
+                await traffic.Burst(count ?? 10, token, delayMs, failOnce, batchId);
                 return Results.Ok();
             });
             server.MapPost("/api/nodes/{id}/{action}", async (string id, string action, CancellationToken token) =>

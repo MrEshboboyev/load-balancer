@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { hopMs, terminal, useHopTimer, useNeighbors } from './neighbors'
 
 export const algorithms = {
   RoundRobin: 'Round Robin', WeightedRoundRobin: 'Weighted Round Robin',
@@ -64,17 +65,24 @@ export function useTelemetry() {
   const [pinned, setPinned] = useState(false)
   const [index, step] = useState(0)
   const [playing, play] = useState(false)
+  const [speed, setSpeed] = useState(.5)
+  const [burst,setBurst] = useState<{prefix:string,hero:string}>()
   const [online, setOnline] = useState(false)
   const [error, setError] = useState('')
   const pin = useRef(false)
+  const riding = useRef(false)
+  const requested = useRef('')
   const generation = useRef(0)
   const stream = useRef<WebSocket | null>(null)
   const current = trace[index]
   const next = trace[index+1]
+  const neighbors = useNeighbors(rows, trace, index, playing, speed, burst)
 
   function follow() {
     generation.current++
     pin.current = false
+    riding.current = false
+    requested.current = ''
     setPinned(false)
   }
 
@@ -98,6 +106,7 @@ export function useTelemetry() {
           follow()
           setRows([])
           setProbes([])
+          setBurst(undefined)
           setTrace([])
           step(0)
           play(false)
@@ -133,9 +142,12 @@ export function useTelemetry() {
         if (!batch.length) return
         setRows(previous => (previous.at(-1)?.seq ?? 0) >= batch[0].seq
           ? merge(previous,batch) : [...previous, ...batch].slice(-2000))
-        const newest = batch.filter(h => h.kind === 'ClientSent').at(-1)
-        if (newest && !pin.current) {
-          setTrace(batch.filter(h => h.journeyId === newest.journeyId))
+        const incoming = batch.find(h => h.kind==='ClientSent' &&
+          (!requested.current || h.requestId===requested.current))
+        if (incoming && !pin.current && !riding.current) {
+          riding.current = true
+          requested.current = ''
+          setTrace(batch.filter(h => h.journeyId === incoming.journeyId))
           step(0)
           play(true)
         } else {
@@ -150,21 +162,13 @@ export function useTelemetry() {
     return () => { disposed = true; clearTimeout(reconnect); socket.close() }
   }, [])
 
-  // The clock can only advance to a hop already received. Time spent waiting for
-  // the next WebSocket frame counts toward the minimum visible dwell time.
-  const shownSince = useRef(0)
-  useEffect(() => { shownSince.current = performance.now() }, [current?.journeyId, current?.seq, playing])
-  useEffect(() => {
-    if (!playing || !current) return
-    const done = ['ClientReceived','ClientDisconnected'].includes(current.kind)
-    if (!next && !done) return
-    const duration = Math.max(750, next ? next.elapsedMs - current.elapsedMs : 0)
-    const timer = window.setTimeout(() => {
-      if (next) step(index + 1)
-      else play(false)
-    }, Math.max(0, duration - (performance.now() - shownSince.current)))
-    return () => clearTimeout(timer)
-  }, [current, next, index, playing])
+  useHopTimer(current?.seq,playing,speed,next || (current && terminal(current)) ? hopMs : Infinity,()=>{
+    if (next) step(index + 1)
+    else if (current && terminal(current)) {
+      riding.current = false
+      play(false)
+    }
+  })
 
   function replay() {
     if (!current) return
@@ -193,32 +197,53 @@ export function useTelemetry() {
   }
 
   const send: Send = async (path, body) => {
-    if (path === 'journey/send') follow()
+    if (path === 'journey/send') {
+      follow()
+      requested.current = (body as {requestId?:string})?.requestId || crypto.randomUUID()
+      body = {...body,requestId:requested.current}
+    }
+    if (path.startsWith('traffic/burst?count=5&') && current) {
+      // Run the five new neighbors alongside the chosen trace. Rewinding
+      // the hero changes only playback and never repeats its HTTP call.
+      const prefix=crypto.randomUUID().slice(0,8)
+      path+='&batchId='+prefix
+      setBurst({prefix,hero:current.journeyId})
+      riding.current=true
+      step(0)
+      play(true)
+    }
     try {
       const response = await fetch('/api/' + path, { method: 'POST',
         ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
       if (!response.ok) {
+        if (path==='journey/send') requested.current=''
         const info = await response.json().catch(() => null)
         setError(typeof info === 'string' ? info : 'Control failed. Check the request and try again.')
       }
-    } catch { setError('Connection lost. Check the server and try again.') }
+    } catch {
+      if (path==='journey/send') requested.current=''
+      setError('Connection lost. Check the server and try again.')
+    }
   }
   function jump(i: number) {
+    riding.current = true
     play(false)
     step(i)
   }
   function toggle() {
+    riding.current = true
     if (!playing && !next && current && ['ClientReceived','ClientDisconnected'].includes(current.kind)) step(0)
     play(!playing)
   }
   function latest() {
     const last = rows.filter(h => h.kind === 'ClientSent').at(-1)
     follow()
+    riding.current = !!last
     setTrace(rows.filter(h => h.journeyId === last?.journeyId))
     step(0)
     play(!!last)
   }
   return {state, rows, probes, online, send, error, setError, openTrace, current,
-    player: {current, trace, index, playing, toggle, jump, pinned, latest, replay}}
+    player: {current, trace, index, playing, speed, setSpeed, toggle, jump, pinned, latest, replay, neighbors, openTrace}}
 }
 export type Player = ReturnType<typeof useTelemetry>['player']

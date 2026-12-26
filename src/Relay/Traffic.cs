@@ -26,8 +26,14 @@ public sealed class Traffic(HttpClient client, Settings settings, Journal log, M
         }
     }
 
-    public Task Burst(int count, CancellationToken token) =>
-        Task.WhenAll(Enumerable.Range(0, count).Select(_ => Send(Config, token)));
+    public Task Burst(int count, CancellationToken token, int? delayMs, bool? failOnce, string? batchId)
+    {
+        var options = Config;
+        if (delayMs.HasValue) options = options with { DelayMs = delayMs.Value };
+        var prefix = batchId ?? Guid.NewGuid().ToString("N")[..8];
+        return Task.WhenAll(Enumerable.Range(1, count).Select(i =>
+            Send(options, token, $"{prefix}-{i}", failOnce)));
+    }
 
     protected override async Task ExecuteAsync(CancellationToken token)
     {
@@ -54,13 +60,16 @@ public sealed class Traffic(HttpClient client, Settings settings, Journal log, M
         finally { await Task.WhenAll(pending); }
     }
 
-    async Task Send(TrafficConfig current, CancellationToken token)
+    async Task Send(TrafficConfig current, CancellationToken token, string? id = null, bool? failOnce = null)
     {
         await capacity.WaitAsync(token);
         try
         {
-            var inject = Random.Shared.Next(100) < current.ErrorPercent ? 1 : 0;
-            using var response = await client.GetAsync($"{settings.Url}/work?delayMs={current.DelayMs}&inject={inject}", token);
+            var inject = (failOnce ?? (Random.Shared.Next(100) < current.ErrorPercent)) ? 1 : 0;
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"{settings.Url}/work?delayMs={current.DelayMs}&inject={inject}");
+            if (id != null) request.Headers.Add("X-Request-Id", id);
+            using var response = await client.SendAsync(request, token);
         }
         catch (HttpRequestException e) { log.Write(new("ClientError", "client", Detail: e.Message)); }
         finally { capacity.Release(); }

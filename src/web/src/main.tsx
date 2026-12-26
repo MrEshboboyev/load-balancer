@@ -82,7 +82,8 @@ function App() {
       <p>Fail once returns a real 503 on the first attempt. To test a stopped worker, use its power button and select it under First attempt. This explicitly tests the closed port. Normal routing skips unhealthy workers. Select a worker's name to drain it.</p>
       <h3>Follow the packet</h3>
       <p>Cockpit POV flies through each recorded gate. The visor shows elapsed time since dispatch and the latency at this hop. Worker health and active counts are live, even during replay. Select Topology Map to see the route or manage workers.</p>
-      <p>Use ← / A and → / D to step, Space to play or pause and R to replay saved JSON over the WebSocket. Shortcuts stay off in text fields and dialogs. Select Probes in Live logs to inspect health checks.</p>
+      <p>Use ← / A and → / D to step, Space to play or pause and R to replay the saved trace. Press F for fullscreen and Esc to return. Speed changes playback for every packet. The recorded latency stays the same.</p>
+      <p>Shortcuts stay off in text fields and dialogs. Select Probes in Live logs to inspect health checks.</p>
       <p>For external HTTP requests, http-edge marks the request arriving and the server completing its response. Relay cannot observe the remote application reading the response.</p>
       <h3>Start fresh</h3>
       <p>Reset session clears the view for connected dashboards and stops load testing. Saved logs remain searchable by full request ID.</p>

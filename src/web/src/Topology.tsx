@@ -17,7 +17,7 @@ type Props = {
   state: Snapshot, player: Player, send: Send, onWorker: (worker: Worker) => void
 }
 
-function useGameKeys(player: Player) {
+function useGameKeys(player: Player, toggleFullscreen:()=>void) {
   useEffect(() => {
     function press(event: KeyboardEvent) {
       if (!player.current || event.defaultPrevented || event.isComposing ||
@@ -31,13 +31,15 @@ function useGameKeys(player: Player) {
         case 'arrowleft': case 'a': if (index > 0) jump(index-1); break
         case ' ': if (!event.repeat) toggle(); break
         case 'r': if (!event.repeat) replay(); break
+        case 'f': if (!event.repeat) toggleFullscreen(); break
+        case 'escape': if (document.fullscreenElement) toggleFullscreen(); else return; break
         default: return
       }
       event.preventDefault()
     }
     window.addEventListener('keydown',press)
     return () => window.removeEventListener('keydown',press)
-  }, [player])
+  }, [player,toggleFullscreen])
 }
 
 function Playback({player}: {player: Player}) {
@@ -48,6 +50,14 @@ function Playback({player}: {player: Player}) {
       {playing ? <><Pause/>Pause</> : <><Play/>Play Journey</>}
     </button>
     <button className="icon" title="Next hop (→ or D)" aria-keyshortcuts="ArrowRight D" aria-label="Next" disabled={index+1 >= trace.length} onClick={() => jump(index+1)}><ChevronRight/></button>
+    <label className="speed"><span>Speed</span>
+      <select aria-label="Playback Speed" value={player.speed} onChange={e=>{
+        player.setSpeed(Number(e.target.value))
+        e.currentTarget.blur()
+      }}>
+        {[.25,.5,1,2].map(speed=><option key={speed} value={speed}>{speed}×</option>)}
+      </select>
+    </label>
     <div className="ticks">
       {trace.map((hop,i) => <button key={hop.seq} title={hop.kind} aria-label={'Hop '+hop.hopIndex+' '+hop.kind}
         className={(i <= index ? 'seen ' : '')+(i === index ? 'here ' : '')+(hop.status >= 400 ? 'fault' : '')}
@@ -55,12 +65,24 @@ function Playback({player}: {player: Player}) {
     </div>
     <span className="position">Hop {current?.hopIndex ?? 0} / {trace.length}</span>
     <button className="outline small" title="Replay (R)" aria-keyshortcuts="R" onClick={replay} disabled={!current}><RotateCcw/>Replay Same Request</button>
+    <div className="fullscreenDispatch"/>
   </div>
 }
 
 export function Topology({ state, player, send, onWorker }: Props) {
-  useGameKeys(player)
   const [cockpit, setCockpit] = useState(true)
+  const viewport=useRef<HTMLElement>(null)
+  const [screenError,setScreenError]=useState(false)
+  async function toggleFullscreen() {
+    const el=viewport.current
+    if (!el) return
+    setScreenError(false)
+    try {
+      if (document.fullscreenElement===el) await document.exitFullscreen()
+      else await el.requestFullscreen()
+    } catch { setScreenError(true) }
+  }
+  useGameKeys(player,toggleFullscreen)
   const inFlightView = cockpit && !!player.current
   const board = useRef<HTMLDivElement>(null)
   const [{ width, height }, size] = useState({ width: 0, height: 0 })
@@ -100,7 +122,10 @@ export function Topology({ state, player, send, onWorker }: Props) {
         </div>
       </div>
     </div>
-    {inFlightView ? <Cockpit player={player} workers={nodes}/> : <div className="board" ref={board}>
+    {inFlightView ? <Cockpit player={player} workers={nodes} viewport={viewport} toggleFullscreen={toggleFullscreen}>
+      {screenError && <div role="alert">Fullscreen unavailable. Check your browser permissions.</div>}
+      <Playback player={player}/>
+    </Cockpit> : <div className="board" ref={board}>
       <AvatarMap map={map} player={player} follow>
         <div className="machine client">
           <Laptop/>
@@ -133,6 +158,6 @@ export function Topology({ state, player, send, onWorker }: Props) {
       </span>
       <span className="legend"><i/>Request<i/>Response<i/>Error</span>
     </div>}
-    <Playback player={player}/>
+    {!inFlightView && <Playback player={player}/>}
   </section>
 }

@@ -232,6 +232,10 @@ main.shell {padding-top:18px;gap:16px}
 .counts b {font-size:17px;font-weight:780;margin-right:3px;color:var(--ink);font-variant-numeric:tabular-nums}
 .counts span:first-child b {color:var(--blue)}
 .manual {gap:15px;padding:18px 22px 22px}
+.dispatchButtons {display:flex;gap:7px;grid-column:1/-1}
+.dispatchButtons button {flex:1;gap:4px;padding:0 3px;font-size:12px;white-space:nowrap}
+.dispatchButtons .outline {background:var(--tint);color:var(--blue)}
+@media(max-width:1160px) { .dispatchButtons button svg.lucide {display:none} }
 .textInput {border:1px solid var(--line);height:39px;padding:0 12px;width:100%;background:var(--panel);border-radius:8px;min-width:0;margin-top:8px;font-weight:500}
 .textInput::placeholder {color:var(--muted)}
 .headerPair {gap:6px}
@@ -253,6 +257,10 @@ main.shell {padding-top:18px;gap:16px}
 .inspectorStatus .code {margin-left:auto}
 .inspector pre {font:12px/1.75 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 18px 18px;background:#13213c;color:#daebff;padding:15px;border-radius:10px}
 .playback {gap:6px;padding:12px 18px;border-top:1px solid var(--line)}
+.playback .speed {display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.speed select {appearance:auto;width:auto;height:30px;padding:0 4px;font:12px var(--mono);color:var(--ink)}
+.fullscreenDispatch {display:none}
+.cockpit .playback {background:var(--panel);color:var(--ink)}
 .playback .play {background:var(--tint);color:var(--blue);width:120px}
 .playback .position {font:12px var(--mono);white-space:nowrap;color:var(--muted);margin:0 10px}
 .ticks {gap:4px;flex:1;height:22px;justify-content:center}
@@ -371,6 +379,30 @@ body {margin:0}
   box-shadow:inset 0 0 45px #020617ab;z-index:0
 }
 .flightError {position:absolute;top:45%;width:100%;text-align:center;z-index:1}
+.flightTitle,.laneSign {position:absolute;transform:translate(-50%,-50%);background:#030e22ed;
+  pointer-events:none;text-align:center;white-space:nowrap;color:var(--cockpit);padding:6px 15px}
+.flightTitle b {display:block;font:bold clamp(14px,7cqh,32px) var(--mono);color:white}
+.flightTitle small {letter-spacing:.18em}
+.laneSign {font:bold clamp(10px,1.65cqw,18px) var(--mono);padding:4px 10px;
+  border:1px solid currentColor;border-radius:4px;text-shadow:0 0 12px currentColor}
+.laneSign small {display:block;font-size:9px;letter-spacing:.18em;color:white}
+.laneSign[data-selected=true] {box-shadow:0 0 16px currentColor}
+.flightTag {position:absolute;transform:translate(-50%,-50%);height:min(4.5cqh,2cqw);width:min(6cqh,2.6cqw);z-index:2;
+  border-radius:100px;box-shadow:0 0 17px var(--signal)}
+.flightTag[hidden] {display:none}
+.flightTag span {position:absolute;top:calc(100% + 3px);display:flex;align-items:center;
+  font:11px var(--mono);background:#050c22ef;border:1px solid var(--signal);color:#fff;
+  padding:2px 6px;gap:5px;white-space:nowrap;border-radius:4px}
+.flightTag b {overflow:hidden;text-overflow:ellipsis;max-width:min(15cqw,130px)}
+.flightTag span {transform:translateY(calc(var(--tag-shift,0) * (-100% - min(4.5cqh,2cqw) - 6px)))}
+.flightTag em {font-style:normal;color:var(--signal)}
+.flightTag:hover span,.flightTag:focus-visible span {box-shadow:0 0 12px var(--signal)}
+@container (width < 600px) {
+  .flightTag span {font-size:8px;padding:1px 3px;gap:2px;max-width:23cqw}
+  .flightTag b {direction:rtl;text-align:left}
+  .flightTag em {white-space:nowrap}
+  .laneSign {font-size:10px;padding:2px 5px}
+}
 .glitch {animation:glitch .46s steps(5) both;box-shadow:inset 0 0 85px 16px #ff203eeb;
   background:repeating-linear-gradient(transparent 0 5px,#ff2f4544 5px 8px)}
 @keyframes glitch {0%,42%{opacity:1;transform:translateY(-4px)}25%,100%{opacity:0;transform:none}}
@@ -390,6 +422,7 @@ body {margin:0}
 .workerPill.offline i {background:#ff7855;box-shadow:none}
 .directionCue {left:50%;right:auto;bottom:15%;transform:translateX(-50%);padding:4px 10px;
   font-size:10px;white-space:nowrap;background:#030e22e0;border:1px solid #6ea4e84d;border-radius:4px}
+.directionCue strong {color:var(--cockpit);letter-spacing:.1em;border-right:1px solid #ffffff52;padding-right:8px}
 .visorBottom {bottom:12px;text-shadow:0 1px 4px #000}
 .visorBottom b {color:white}
 .visorBottom span {white-space:nowrap}
@@ -474,3 +507,47 @@ body {margin:0}
   .directionCue {bottom:22%;font-size:8px;gap:4px;padding:0 4px}
 }
 @media(prefers-reduced-motion:reduce) { .glitch {display:none} }
+
+.screenToggle {background:#071933bf;color:#e5f5ff;border:1px solid #81c6ff55;border-radius:6px;
+  font:600 12px 'Manrope Variable';padding:5px 8px}
+.screenToggle:hover {background:#193c5e}
+.screenToggle span {display:flex;align-items:center;gap:6px}
+.screenToggle .exitScreen,.cockpit:fullscreen .enterScreen {display:none}
+.cockpit:fullscreen .exitScreen {display:flex}
+.screenToggle kbd {font:11px var(--mono);color:#afcbe6;border:1px solid #ffffff40;border-radius:4px;padding:1px 4px}
+.cockpit:fullscreen {--line:#90beed4a;--ink:#e8f5ff;--muted:#b3cbe5;--panel:#091a30;--sub:#193859;
+  --tint:#213d5b;--blue:#91e5ff;position:relative;color-scheme:dark}
+.cockpit:fullscreen .visor {position:absolute;inset:0}
+.cockpit:fullscreen .visorTop {left:3%;right:3%;top:3%;z-index:4}
+.cockpit:fullscreen .visorBottom {bottom:15%;left:4%;right:4%}
+.cockpit:fullscreen .directionCue {bottom:21%}
+.cockpit:fullscreen .cockpitHud,.cockpit:fullscreen .playback {position:absolute;z-index:3;left:50%;
+  transform:translateX(-50%);background:#061226cb;border:1px solid var(--line);
+  backdrop-filter:blur(14px);border-radius:12px;width:max-content;max-width:96%}
+.cockpit:fullscreen .cockpitHud {top:9%;padding:7px 14px}
+.cockpit:fullscreen .cockpitHud>div {flex:auto}
+.cockpit:fullscreen .playback {bottom:4%;padding:9px 12px;gap:8px}
+.cockpit:fullscreen .ticks {display:none}
+.cockpit:fullscreen .fullscreenDispatch {display:block}
+.cockpit:fullscreen .dispatchButtons button {height:32px;padding:0 10px}
+@container (width < 780px) {
+  .speed span {display:none}
+  .cockpit:fullscreen .playback {flex-wrap:wrap;justify-content:center;bottom:2%}
+  .cockpit:fullscreen .visorBottom {bottom:19%}
+  .cockpit:fullscreen .directionCue {bottom:26%}
+  .cockpit:fullscreen .cockpitHud {top:13%}
+}
+@container (width < 610px) {
+  .cockpit .playback {flex-wrap:wrap;justify-content:space-between}
+  .cockpit .ticks {order:1;flex-basis:55%}
+  .cockpit .position {order:2}
+  .cockpit .playback .play {width:auto}
+  .visorTop {flex-wrap:wrap;gap:5px}
+  .workerStrip {order:2;flex-basis:100%;justify-content:center}
+  .screenToggle {padding:3px 5px;font-size:10px}
+}
+@media(max-width:410px) {
+  .playback .speed {order:1}
+  .playback .speed select {height:24px}
+  .cockpit .ticks,.playback .ticks {flex-basis:40%}
+}

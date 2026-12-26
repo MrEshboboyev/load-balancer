@@ -124,6 +124,28 @@ public class HttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BurstRunsFiveConcurrentProxyJourneysWithIndependentRetries()
+    {
+        var pending = Post("traffic/burst?count=5&delayMs=350&failOnce=true&batchId=fa110001");
+        await Until(async () => (await Session()).GetProperty("activeJourneys").GetInt32() == 5);
+        await pending;
+        var rows = await Tail();
+        var groups = rows.GroupBy(e => e.JourneyId).ToArray();
+        Assert.Equal(5, groups.Length);
+        Assert.Equal(5, rows.Select(e => e.RequestId).Distinct().Count());
+        Assert.Equal(3, rows.Where(e => e.HopIndex == 4).Select(e => e.Node).Distinct().Count());
+        foreach (var group in groups)
+        {
+            var hops = group.ToArray();
+            Assert.Equal(Detour, hops.Select(e => e.Kind));
+            Assert.StartsWith("fa110001-", hops[0].RequestId);
+            Assert.Equal(503, hops[4].Status);
+            Assert.NotEqual(hops[3].Node, hops[6].Node);
+            Assert.Equal(200, hops[7].Status);
+        }
+    }
+
+    [Fact]
     public async Task ColdStartSingleDispatchAndStoppedWorkerReplayUseRealFiles()
     {
         await Task.Delay(350);

@@ -2,7 +2,7 @@
 
 Relay starts in **Single-Packet Journey Mode**. The ASP.NET Core gateway serves a React dashboard, proxies GET requests to three real Kestrel applications, and streams structured log entries over a WebSocket. All four listeners share one .NET process. Each worker has its own loopback port.
 
-![Three.js cockpit flying toward a worker with request settings, logs and inspector docked](cockpit.png)
+![Relay cockpit at the load balancer with five real packets splitting across three worker lanes](burst.png)
 
 ## Run on Windows
 
@@ -18,21 +18,31 @@ For a previously built copy, run `dotnet src/Relay/bin/Release/net10.0/Relay.dll
 
 ## Avatar mode
 
-Cockpit POV opens a Three.js tunnel when a journey starts. Each recorded hop labels a portal with its node and action. Advancing one hop moves the camera through that gate toward the next one. Selecting a distant log row jumps directly to its gate. The elapsed time and latency come from the log. Worker pills show current health and activity even during replay.
+**Send Burst (5)** starts five concurrent GETs through the proxy. From an empty session you ride the first packet and see four companions. With a hero selected, Relay rewinds its playback alongside five new packets. This adds exactly five HTTP journeys. Worker delay and Fail once apply to each new request. The routing algorithm assigns the workers, while First attempt, Request ID and custom headers apply only to **Send 1 Request**.
+
+Each glowing orb represents a separate logged journey. Click the orb, its tag or a row in Live logs to switch to that packet at its recorded hop. The selected lane is marked **POV**. The camera passes through that portal, leaving other lanes out of sight until the return paths merge. A burst may finish before playback reaches the fork. The active counter tracks HTTP work and the cockpit shows the recorded hops.
+
+The cockpit groups the session's recent log rows by journey ID. It aligns the selected burst for playback and uses the same minimum hop display time as the hero for neighboring requests. An older trace can replay alone after its neighbors leave the session buffer. A live worker health change never changes a recorded assignment.
+
+Cockpit POV opens a Three.js tunnel when a journey starts. The cyan request travels through the proxy and into its assigned lane. At `WorkerResponded`, the camera turns 180° inside the worker gate and the visor shows **RESPONSE**. The packet returns through the same proxy at `ProxyCompleted` and reaches its starting point at `ClientReceived`. Successful responses glow emerald. Errors use red or amber. If all attempts fail, the return begins at `ProxyCompleted`. Each sibling follows its own recorded hops, so you can see returning packets pass while your request retries.
+
+Selecting a distant log row jumps directly to its gate. The elapsed time and latency come from the log. Worker pills show current health and activity even during replay.
 
 HTTP 502 and 503 failures flash red. After the proxy excludes the failed worker, the next forwarding hop steers the camera toward the worker selected for the retry. External requests show their http-edge ingress and egress boundaries. Select **Topology Map** to see the full route or use Relay in a browser without WebGL 2.
 
 Use ArrowRight or D for the next recorded hop, ArrowLeft or A for the previous hop, Space to play or pause and R to reload the current requestId and journeyId trace from retained JSON over the existing WebSocket. These keys are inactive in text fields and dialogs. Replay only reads saved log lines. It sends no HTTP request. Reduced-motion preferences skip camera interpolation and shield animation.
 
+Press **F** or select **Fullscreen** in the cockpit to enter browser fullscreen. Use **Esc**, **F** or **Exit Fullscreen** to return to the dashboard. The floating controls use your existing request settings. The speed selector changes the camera and all neighboring packets together. The default **0.5×** gives each hop 2.25 seconds, including two seconds of travel. Choose 0.25×, 0.5×, 1× or 2× without changing the actual request or its recorded latency.
+
 ## Follow a single packet
 
 1. Wait for the three workers to become healthy. Select a routing algorithm and optionally set a request ID, first-attempt worker, delay, or test headers.
 2. Select **Send 1 Request**. The manual client issues one HTTP GET through the gateway. A retry belongs to the same journey. An active count of zero during playback means the HTTP request already finished.
-3. Use **Pause**, **Prev**, **Next** or the hop markers to inspect individual events. **Play Journey** continues playback. Motion waits for a real next event and gives fast hops at least 750 ms of display time. The packet badge displays measured elapsed time.
+3. Use **Pause**, **Prev**, **Next** or the hop markers to inspect individual events. **Play Journey** continues playback. The camera waits for the next recorded event if it hasn't arrived yet. The visor displays measured elapsed time.
 4. Pick a row in **Live logs** to focus its exact hop. The **Journey Inspector** shows the original JSON line. **Replay Same Request** reads the trace from disk without dispatching more HTTP work. **Follow latest** returns to the newest session request.
 5. **Reset session** clears counters, packet and drawer for all connected dashboards. It stops any explicitly started load test. Requests already in flight can finish in their original session. Reset preserves the rolling files. To reopen an older journey, enter the full request ID in the search box and press Enter.
 
-The optional **Load test** dialog retains the continuous generator and ten-request burst for comparison. The generation loop waits for an explicit start. The main canvas always follows a single journey.
+The optional **Load test** dialog retains the continuous generator and ten-request burst for comparison. The generation loop waits for an explicit start.
 
 ### Reproduce a real detour
 

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Activity, ArrowRightLeft, ChevronDown, CircleAlert, Clock3, Play, RotateCcw, SlidersHorizontal, Square, Zap, SendHorizontal, Plus, X } from 'lucide-react'
 import { algorithms, type Config, type Sample, type Send, type Snapshot } from './telemetry'
 
@@ -86,14 +87,28 @@ export function Controls({ config, send }: { config: Config, send: Send }) {
   </section>
 }
 
+// Move the same actions into the browser's fullscreen layer. The form stays
+// mounted, including validation, selected worker, headers and pending state.
+function DispatchDock({children}:{children:ReactNode}) {
+  const [dock,setDock]=useState<Element|null>(null)
+  useEffect(()=>{
+    const sync=()=>setDock(document.fullscreenElement?.querySelector('.fullscreenDispatch') ?? null)
+    document.addEventListener('fullscreenchange',sync)
+    return ()=>document.removeEventListener('fullscreenchange',sync)
+  },[])
+  return dock ? createPortal(children,dock) : children
+}
+
 export function RequestPanel({state, send, online}: { state: Snapshot, send: Send, online: boolean }) {
   const [id, identify] = useState('')
   const [busy, sending] = useState(false)
   const [delay, changeDelay] = useState(250)
   const [target, changeTarget] = useState('')
   const [failOnce, fail] = useState(false)
+  const [bursting, setBursting] = useState(false)
   const [headers, setHeaders] = useState<string[][]>([])
   const {config, nodes} = state
+  const ready = online && nodes.some(n => n.status !== 'Starting')
 
   return <section className="panel controls">
     <div className="panelHead">
@@ -103,7 +118,7 @@ export function RequestPanel({state, send, online}: { state: Snapshot, send: Sen
         send('traffic/config', {algorithm:'RoundRobin'})
       }}><RotateCcw/></button>
     </div>
-    <form className="settings manual" onSubmit={async e => {
+    <form id="request-settings" className="settings manual" onSubmit={async e => {
       e.preventDefault()
       if (busy) return
       sending(true)
@@ -143,11 +158,20 @@ export function RequestPanel({state, send, online}: { state: Snapshot, send: Sen
           onChange={e => setHeaders(headers.map((p,j) => i === j ? p.map((val,key) => key === k ? e.target.value : val) : p))}/>)}
         <button className="icon" type="button" title="Remove header" onClick={() => setHeaders(headers.filter((_,j) => j !== i))}><X/></button>
       </div>)}
-      {config.running
+      <DispatchDock>{config.running
         ? <button className="outline" type="button" onClick={() => send('traffic/stop')}>Stop load test</button>
-        : <button type="submit" className="primary" disabled={busy || !online || nodes.every(n => n.status === 'Starting')}>
+        : <div className="dispatchButtons">
+          <button type="submit" form="request-settings" className="primary" disabled={busy || !ready}>
             <SendHorizontal/>{busy ? 'In flight…' : 'Send 1 Request'}
-          </button>}
+          </button>
+          <button type="button" className="outline" disabled={bursting || !ready}
+            title="Five concurrent requests using the routing algorithm, worker delay and Fail once setting"
+            onClick={async () => {
+              setBursting(true)
+              await send('traffic/burst?count=5&delayMs='+delay+'&failOnce='+failOnce)
+              setBursting(false)
+            }}><Zap/>Send Burst (5)</button>
+        </div>}</DispatchDock>
     </form>
   </section>
 }

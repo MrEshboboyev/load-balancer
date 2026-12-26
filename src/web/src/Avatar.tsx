@@ -1,6 +1,7 @@
-import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Clock3, MapPin, Route, ShieldAlert, Timer, Radio, ChevronsRight } from 'lucide-react'
+import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { Clock3, MapPin, Route, ShieldAlert, Timer, Radio, ChevronsRight, Maximize, Minimize } from 'lucide-react'
 import { algorithms, type Hop, type Player, type Worker } from './telemetry'
+import { flightMs, responseLeg } from './neighbors'
 
 const Tunnel = lazy(() => import('./Tunnel'))
 
@@ -65,18 +66,21 @@ export function JourneyHud({ player }: {player: Player}) {
   </div>
 }
 
-export function Cockpit({player, workers}: {player:Player, workers:Worker[]}) {
+export function Cockpit({player, workers, viewport, toggleFullscreen, children}: {
+  player:Player, workers:Worker[], viewport:Ref<HTMLElement>, toggleFullscreen:()=>void, children:ReactNode
+}) {
   const {current:h,trace,index}=player
   if (!h) return null
   const previous = trace[index-1]
-  const color = h.status === 504 ? 'timeout' : h.status >= 400 ? 'warning' : h.status ? 'success' : 'live'
+  const color = h.status === 504 ? 'timeout' : h.status >= 400 ? 'warning' :
+    responseLeg(h) && h.status>=200 && h.status<300 ? 'success' : 'live'
   const boundary = h.source === 'http-edge'
   const retry = h.kind === 'RetryExcluded'
   const algorithm = trace.slice(0,index+1).find(e=>e.algorithm)?.algorithm
-  return <section className={'cockpit '+color} data-request-id={h.requestId} data-gate={h.node} data-kind={h.kind} data-seq={h.seq}>
+  return <section ref={viewport} className={'cockpit '+color} data-request-id={h.requestId} data-gate={h.node} data-kind={h.kind} data-seq={h.seq}>
     <div className="visor">
       <Suspense fallback={<div className="flightError">Loading 3D view…</div>}>
-        <Tunnel hop={h} prior={previous} playing={player.playing}/>
+        <Tunnel player={player} workers={workers}/>
       </Suspense>
       {h.status >= 500 && <div className="glitch" key={h.seq}/>}
       <div className="visorTop">
@@ -87,8 +91,13 @@ export function Cockpit({player, workers}: {player:Player, workers:Worker[]}) {
             <i/>{worker.id}<b>{!worker.healthy?'DOWN':worker.draining?'DRAIN':'UP'} · {worker.active}</b>
           </span>)}
         </div>
+        <button className="screenToggle" title="Toggle fullscreen (F)" aria-keyshortcuts="F" onClick={toggleFullscreen}>
+          <span className="enterScreen"><Maximize/>Fullscreen</span>
+          <span className="exitScreen"><Minimize/>Exit Fullscreen <kbd>Esc</kbd></span>
+        </button>
       </div>
       <div className="directionCue">
+        {h.kind==='WorkerResponded' && <strong>↶ RESPONSE</strong>}
         {previous && previous.node!==h.node && <>FROM <b>{previous.node}</b><ChevronsRight/></>}
         {retry ? 'EXCLUDED' : previous?.node===h.node ? 'AT' : 'TO'} <b>{h.node}</b>
       </div>
@@ -106,6 +115,7 @@ export function Cockpit({player, workers}: {player:Player, workers:Worker[]}) {
       <span className="cockpitStatus" data-field="status">{h.status>=500 && <ShieldAlert/>}{h.status ? 'HTTP '+h.status : 'IN FLIGHT'}</span>
       <span data-field="latency">LATENCY <b>{h.latencyMs} ms</b></span>
     </div>
+    {children}
   </section>
 }
 
@@ -138,7 +148,7 @@ export function AvatarMap({map, player, follow, children}: {
   map: MapGeometry, player: Player, follow:boolean, children: ReactNode
 }) {
   const {width, height, points, paths} = map
-  const {trace, current, index, playing} = player
+  const {trace, current, index, playing, speed} = player
   const svg = useRef<SVGSVGElement>(null)
   const scenery = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLDivElement>(null)
@@ -173,7 +183,7 @@ export function AvatarMap({map, player, follow, children}: {
       let point = target
       const moving = move && move.progress < 1 && (playing || move.manual)
       if (edge && move) {
-        if (moving) move.progress = Math.min(1, move.progress + delta / (move.manual ? 320 : 520))
+        if (moving) move.progress = Math.min(1, move.progress + delta * speed / flightMs)
         const t = move.progress ** 2 * (3 - 2 * move.progress)
         const reverse = edge.reverse !== move.backward
         point = path.getPointAtLength(length * (reverse ? 1-t : t))
@@ -204,7 +214,7 @@ export function AvatarMap({map, player, follow, children}: {
     }
     paint(previous)
     return () => cancelAnimationFrame(frame)
-  }, [current, index, follow, playing, trace, map, points, width, height])
+  }, [current, index, follow, playing, speed, trace, map, points, width, height])
 
   const color = current && current.status >= 400 ? 'failed' : current?.status ? 'response' : ''
   return <>
