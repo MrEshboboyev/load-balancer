@@ -1,5 +1,7 @@
 # Relay
 
+Follow a real GET through selection, retries, health checks and replay in the [backend architecture guide](BACKEND_ARCHITECTURE.md). Each backend source file includes English and Uzbek teaching notes.
+
 Relay starts in **Single-Packet Journey Mode**. The ASP.NET Core gateway serves a React dashboard, proxies GET requests to three real Kestrel applications, and streams structured log entries over a WebSocket. All four listeners share one .NET process. Each worker has its own loopback port.
 
 ![Relay cockpit at the load balancer with five real packets splitting across three worker lanes](burst.png)
